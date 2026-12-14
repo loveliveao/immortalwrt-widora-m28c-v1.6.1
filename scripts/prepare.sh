@@ -77,6 +77,25 @@ if [ -f "$OC_YAML_RB" ] && grep -q 'OVERWRITE_NODES = %i\[' "$OC_YAML_RB" && ! g
   fi
 fi
 
+# Fix ImmortalWrt rockchip 6.12 PCIe3 PHY patch context drift on Linux >= 6.12.121
+# (Linux 6.12.121 commit 714ee1e464 changed RK3568 SRAM init polling from
+# `0, 500` to `1000, RK_PCIE_SRAM_INIT_TIMEOUT_US`). Auto-skips once upstream updates.
+RK_PCIE_PATCH="target/linux/rockchip/patches-6.12/700-phy-rockchip-snps-pcie3-rk3568-update-fw-when-init.patch"
+KERNEL_612_MK="target/linux/generic/kernel-6.12"
+if [ -f "$RK_PCIE_PATCH" ] && [ -f "$KERNEL_612_MK" ]; then
+  K612_SUB="$(awk -F'=' '/^LINUX_VERSION-6\.12[[:space:]]*=/{val=$2; gsub(/[^0-9]/, "", val); print val; exit}' "$KERNEL_612_MK")"
+  if [ -n "$K612_SUB" ] && [ "$K612_SUB" -ge 121 ] \
+    && grep -q '0, 500);' "$RK_PCIE_PATCH" \
+    && ! grep -q 'RK_PCIE_SRAM_INIT_TIMEOUT_US' "$RK_PCIE_PATCH"; then
+    sed -i 's/^\( .*\)0, 500);$/\11000, RK_PCIE_SRAM_INIT_TIMEOUT_US);/' "$RK_PCIE_PATCH"
+    if grep -q '1000, RK_PCIE_SRAM_INIT_TIMEOUT_US);' "$RK_PCIE_PATCH"; then
+      echo "==> Patched rockchip 6.12 PCIe PHY patch context for Linux 6.12.${K612_SUB}"
+    else
+      echo "WARN: Could not patch $RK_PCIE_PATCH context (layout changed upstream)" >&2
+    fi
+  fi
+fi
+
 # Bump Tailscale package to latest official stable release when newer and compatible
 # with ImmortalWrt's bundled Go toolchain (avoids "outdated version" warnings in Admin Console).
 TAILSCALE_VERSION="unknown"

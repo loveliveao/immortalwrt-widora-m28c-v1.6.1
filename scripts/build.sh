@@ -139,6 +139,10 @@ make download -j8
 # Only purge tiny/corrupt top-level tarballs; never recurse into dl/go-mod-cache!
 find dl -maxdepth 1 -type f -size -1024c -exec ls -l {} \; -exec rm -f {} \;
 
+# Fail fast on broken kernel patches before spending 30-50m building tools/toolchain/packages.
+echo "==> Preflight: preparing and patching kernel sources"
+make target/linux/prepare V=s
+
 JOBS="$(nproc)"
 echo "==> Compiling firmware with -j${JOBS}"
 if ! make -j"$JOBS"; then
